@@ -112,6 +112,8 @@ extend-select = [
 "tests/commands/test_convert.py" = ["W293"]
 "src/wheel/macosx_libfile.py" = ["ANN201"]
 "src/wheel/_bdist_wheel.py" = ["ANN202", "G004"]
+"src/wheel/bdist_wheel.py" = ["PLC0414"]  # explicit re-exports
+"src/wheel/metadata.py" = ["PLC0414"]  # explicit re-exports
 
 [tool.ruff.lint.flake8-annotations]
 mypy-init-return = true

@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-__all__ = ["WHEEL_INFO_RE", "WheelFile", "WheelError"]
+__all__ = ["WHEEL_INFO_RE", "WheelError", "WheelFile"]
 
 import base64
 import csv
@@ -108,7 +108,7 @@ class WheelFile(ZipFile):
                 for line in csv.reader(
                     TextIOWrapper(record, newline="", encoding="utf-8")
                 ):
-                    path, hash_sum, size = line
+                    path, hash_sum, _size = line
                     if not hash_sum:
                         continue
 

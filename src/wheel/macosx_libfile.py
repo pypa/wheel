@@ -320,16 +320,19 @@ def extract_macosx_min_system_version(path_to_lib: str):
                 try:
                     version = read_mach_header(lib_file, el.offset)
                     if version is not None:
-                        if el.cputype == CPU_TYPE_ARM64 and len(fat_arch_list) != 1:
-                            # Xcode will not set the deployment target below 11.0.0
-                            # for the arm64 architecture. Ignore the arm64 deployment
-                            # in fat binaries when the target is 11.0.0, that way
-                            # the other architectures can select a lower deployment
-                            # target.
-                            # This is safe because there is no arm64 variant for
-                            # macOS 10.15 or earlier.
-                            if version == (11, 0, 0):
-                                continue
+                        # Xcode will not set the deployment target below 11.0.0
+                        # for the arm64 architecture. Ignore the arm64 deployment
+                        # in fat binaries when the target is 11.0.0, that way
+                        # the other architectures can select a lower deployment
+                        # target.
+                        # This is safe because there is no arm64 variant for
+                        # macOS 10.15 or earlier.
+                        if (
+                            el.cputype == CPU_TYPE_ARM64
+                            and len(fat_arch_list) != 1
+                            and version == (11, 0, 0)
+                        ):
+                            continue
                         versions_list.append(version)
                 except ValueError:
                     pass
@@ -440,7 +443,7 @@ def calculate_macosx_platform_tag(archive_root: StrPath, platform_tag: str) -> s
     versions_dict: dict[str, tuple[int, int]] = {}
     for dirpath, _dirnames, filenames in os.walk(archive_root):
         for filename in filenames:
-            if filename.endswith(".dylib") or filename.endswith(".so"):
+            if filename.endswith((".dylib", ".so")):
                 lib_path = os.path.join(dirpath, filename)
                 min_ver = extract_macosx_min_system_version(lib_path)
                 if min_ver is not None:
