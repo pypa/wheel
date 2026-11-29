@@ -196,6 +196,7 @@ def test_file_timestamp_zero(
     assert source.stat().st_mtime == 0
     with WheelFile(wheel_path, "w") as wf:
         wf.write(str(source), "payload.txt")
+
     with ZipFile(wheel_path) as zf:
         assert zf.getinfo("payload.txt").date_time == (1980, 1, 1, 0, 0, 0)
 
