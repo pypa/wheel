@@ -293,7 +293,7 @@ def extract_macosx_min_system_version(path_to_lib: str):
         if magic_number not in [FAT_MAGIC, FAT_MAGIC_64, MH_MAGIC, MH_MAGIC_64]:
             return
 
-        if magic_number in [FAT_MAGIC, FAT_CIGAM_64]:
+        if magic_number in [FAT_MAGIC, FAT_MAGIC_64]:
 
             class FatHeader(BaseClass):
                 _fields_ = fat_header_fields
