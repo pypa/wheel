@@ -15,12 +15,12 @@ import struct
 import sys
 import sysconfig
 import warnings
-from collections.abc import Iterable, Sequence
+from collections.abc import Callable, Iterable, Sequence
 from email.generator import BytesGenerator, Generator
 from email.policy import EmailPolicy
 from glob import iglob
 from shutil import rmtree
-from typing import TYPE_CHECKING, Callable, ClassVar, Literal, cast
+from typing import TYPE_CHECKING, ClassVar, Literal, cast
 from zipfile import ZIP_DEFLATED, ZIP_STORED
 
 import setuptools
@@ -295,7 +295,9 @@ class bdist_wheel(Command):
 
         need_options = ("dist_dir", "plat_name", "skip_build")
 
-        self.set_undefined_options("bdist", *zip(need_options, need_options))
+        self.set_undefined_options(
+            "bdist", *zip(need_options, need_options, strict=True)
+        )
 
         self.root_is_pure = not (
             self.distribution.has_ext_modules() or self.distribution.has_c_libraries()

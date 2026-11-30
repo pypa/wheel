@@ -48,12 +48,10 @@ import ctypes
 import os
 import sys
 from io import BufferedIOBase
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, TypeAlias
 
 if TYPE_CHECKING:
-    from typing import Union
-
-    StrPath = Union[str, os.PathLike[str]]
+    StrPath: TypeAlias = str | os.PathLike[str]
 
 """here the needed const and struct from mach-o header files"""
 
