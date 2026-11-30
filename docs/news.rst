@@ -3,9 +3,7 @@ Release Notes
 
 **UNRELEASED**
 
-- Fixed ``wheel pack`` writing the new wheel outside the destination directory when
-  the ``Build`` header in the ``WHEEL`` file of the directory being packed contained
-  path separators (path traversal)
+- Dropped support for Python 3.9 and 3.10
 - Fixed ``wheel unpack`` taking the mode of the unpack directory itself from the
   archive when a wheel contains a member whose name is made up entirely of empty,
   ``.`` or ``..`` path components (such as ``../``), which let a malicious wheel
@@ -16,6 +14,10 @@ Release Notes
 - Fixed the macOS platform-tag warning always using the plural "these files"
   wording, even when only a single library required a higher deployment target
   (`#697 <https://github.com/pypa/wheel/pull/697>`_)
+- Fixed ``wheel pack`` writing the new wheel outside the destination directory when
+  the ``Build`` header in the ``WHEEL`` file of the directory being packed contained
+  path separators (path traversal)
+  (`#704 <https://github.com/pypa/wheel/pull/704>`_)
 
 **0.48.0 (2026-08-12)**
 
