@@ -81,6 +81,16 @@ def test_mixed_case_dist_info(tmp_path: Path) -> None:
         assert wf.record_path == "mixedcase-1.0.dist-info/RECORD"
 
 
+def test_lowercase_record_name(tmp_path: Path) -> None:
+    wheel_path = tmp_path / "MixedCase-1.0-py3-none-any.whl"
+    with ZipFile(wheel_path, "w", ZIP_DEFLATED) as zf:
+        zf.writestr("mixedcase-1.0.dist-info/record", "")
+
+    with WheelFile(wheel_path) as wf:
+        assert wf.dist_info_path == "mixedcase-1.0.dist-info"
+        assert wf.record_path == "mixedcase-1.0.dist-info/record"
+
+
 def test_unsupported_hash_algorithm(wheel_path: Path) -> None:
     with ZipFile(wheel_path, "w") as zf:
         zf.writestr("hello/héllö.py", 'print("Héllö, w0rld!")\n')

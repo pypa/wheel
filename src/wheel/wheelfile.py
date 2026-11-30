@@ -89,7 +89,7 @@ class WheelFile(ZipFile):
                 lowered = self.dist_info_path.lower() + "/record"
                 for name in self.namelist():
                     if name.lower() == lowered:
-                        self.dist_info_path = name.rsplit("/RECORD", 1)[0]
+                        self.dist_info_path = name.rsplit("/", 1)[0]
                         self.record_path = name
                         break
 
