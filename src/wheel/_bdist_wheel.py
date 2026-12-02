@@ -15,12 +15,12 @@ import struct
 import sys
 import sysconfig
 import warnings
-from collections.abc import Iterable, Sequence
+from collections.abc import Callable, Iterable, Sequence
 from email.generator import BytesGenerator, Generator
 from email.policy import EmailPolicy
 from glob import iglob
 from shutil import rmtree
-from typing import TYPE_CHECKING, Callable, Literal, cast
+from typing import TYPE_CHECKING, ClassVar, Literal, cast
 from zipfile import ZIP_DEFLATED, ZIP_STORED
 
 import setuptools
@@ -180,24 +180,28 @@ def remove_readonly_exc(func: Callable[..., object], path: str, exc: Exception) 
 class bdist_wheel(Command):
     description = "create a wheel distribution"
 
-    supported_compressions = {
+    supported_compressions: ClassVar[dict[str, int]] = {
         "stored": ZIP_STORED,
         "deflated": ZIP_DEFLATED,
     }
 
-    user_options = [
+    user_options: ClassVar[list[tuple[str, str | None, str]]] = [
         ("bdist-dir=", "b", "temporary directory for creating the distribution"),
         (
             "plat-name=",
             "p",
-            "platform name to embed in generated filenames "
-            f"(default: {get_platform(None)})",
+            (
+                "platform name to embed in generated filenames "
+                f"(default: {get_platform(None)})"
+            ),
         ),
         (
             "keep-temp",
             "k",
-            "keep the pseudo-installation tree around after "
-            "creating the distribution archive",
+            (
+                "keep the pseudo-installation tree around after "
+                "creating the distribution archive"
+            ),
         ),
         ("dist-dir=", "d", "directory to put final built distributions in"),
         ("skip-build", None, "skip rebuilding everything (for testing/debugging)"),
@@ -232,9 +236,11 @@ class bdist_wheel(Command):
         (
             "build-number=",
             None,
-            "Build number for this particular version. "
-            "As specified in PEP-0427, this must start with a digit. "
-            "[default: None]",
+            (
+                "Build number for this particular version. "
+                "As specified in PEP-0427, this must start with a digit. "
+                "[default: None]"
+            ),
         ),
         (
             "py-limited-api=",
@@ -243,7 +249,12 @@ class bdist_wheel(Command):
         ),
     ]
 
-    boolean_options = ["keep-temp", "skip-build", "relative", "universal"]
+    boolean_options: ClassVar[list[str]] = [
+        "keep-temp",
+        "skip-build",
+        "relative",
+        "universal",
+    ]
 
     def initialize_options(self):
         self.bdist_dir: str = None
@@ -284,7 +295,9 @@ class bdist_wheel(Command):
 
         need_options = ("dist_dir", "plat_name", "skip_build")
 
-        self.set_undefined_options("bdist", *zip(need_options, need_options))
+        self.set_undefined_options(
+            "bdist", *zip(need_options, need_options, strict=True)
+        )
 
         self.root_is_pure = not (
             self.distribution.has_ext_modules() or self.distribution.has_c_libraries()
@@ -485,7 +498,7 @@ class bdist_wheel(Command):
         for impl in impl_tag.split("."):
             for abi in abi_tag.split("."):
                 for plat in plat_tag.split("."):
-                    msg["Tag"] = "-".join((impl, abi, plat))
+                    msg["Tag"] = f"{impl}-{abi}-{plat}"
 
         wheelfile_path = os.path.join(wheelfile_base, "WHEEL")
         log.info(f"creating {wheelfile_path}")

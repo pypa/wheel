@@ -3,12 +3,13 @@ Release Notes
 
 **UNRELEASED**
 
-- Fixed ``wheel pack --local-version`` leaving the ``.data`` directory under the
-  original version, preventing installers from placing its files correctly
+- Dropped support for Python 3.9 and 3.10
 - Fixed ``wheel unpack`` taking the mode of the unpack directory itself from the
   archive when a wheel contains a member whose name is made up entirely of empty,
   ``.`` or ``..`` path components (such as ``../``), which let a malicious wheel
   leave the unpacked tree world-writable
+- Fixed ``wheel pack --local-version`` leaving the ``.data`` directory under the
+  original version, preventing installers from placing its files correctly
 - Fixed ``wheel pack --build-number`` accepting build tags that are invalid in a
   wheel file name (not starting with a digit, or containing ``-``), the same
   validation ``wheel tags --build`` already performs

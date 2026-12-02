@@ -13,8 +13,6 @@ classifiers = [
     "Topic :: System :: Archiving :: Packaging",
     "Programming Language :: Python",
     "Programming Language :: Python :: 3 :: Only",
-    "Programming Language :: Python :: 3.9",
-    "Programming Language :: Python :: 3.10",
     "Programming Language :: Python :: 3.11",
     "Programming Language :: Python :: 3.12",
     "Programming Language :: Python :: 3.13",
@@ -24,7 +22,7 @@ classifiers = [
 authors = [{name = "Daniel Holth", email = "dholth@fastmail.fm"}]
 maintainers = [{name = "Alex Grönholm", email = "alex.gronholm@nextday.fi"}]
 keywords = ["wheel", "packaging"]
-requires-python = ">=3.9"
+requires-python = ">=3.11"
 dependencies = [
     "packaging >= 24.0"
 ]
@@ -112,6 +110,8 @@ extend-select = [
 "tests/commands/test_convert.py" = ["W293"]
 "src/wheel/macosx_libfile.py" = ["ANN201"]
 "src/wheel/_bdist_wheel.py" = ["ANN202", "G004"]
+"src/wheel/bdist_wheel.py" = ["PLC0414"]  # explicit re-exports
+"src/wheel/metadata.py" = ["PLC0414"]  # explicit re-exports
 
 [tool.ruff.lint.flake8-annotations]
 mypy-init-return = true
@@ -122,7 +122,7 @@ mypy-init-return = true
 # directory.
 
 [tool.tox]
-env_list = ["py39", "py310", "py311", "py312", "py313", "py314", "py315", "pypy3", "lint", "pkg"]
+env_list = ["py311", "py312", "py313", "py314", "py315", "pypy3", "lint", "pkg"]
 skip_missing_interpreters = true
 requires = ["tox >= 4.22"]
 

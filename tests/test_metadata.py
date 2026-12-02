@@ -93,4 +93,4 @@ def test_metadata_deprecated() -> None:
     with pytest.warns(DeprecationWarning, match="has been made private"):
         from wheel import metadata
 
-        assert hasattr(metadata, "pkginfo_to_metadata")
+    assert hasattr(metadata, "pkginfo_to_metadata")
