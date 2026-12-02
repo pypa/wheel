@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import email.policy
 import os
+import re
 import sys
 from email.generator import BytesGenerator
 from email.message import Message
@@ -279,7 +280,65 @@ def test_pack_rejects_build_number_path_traversal(
     dest_dir = tmp_path.joinpath("dest")
     dest_dir.joinpath("test-1.0-1").mkdir(parents=True)
 
-    with pytest.raises(WheelError):
+    with pytest.raises(WheelError, match="Invalid build number or tags"):
         pack(str(unpack_dir), str(dest_dir), None)
 
     assert not any(outside.iterdir())
+
+
+def test_pack_rejects_build_number_path_traversal_leaves_directory_intact(
+    tmp_path_factory: TempPathFactory, tmp_path: Path
+) -> None:
+    # The name must be validated before --local-version renames the .dist-info
+    # directory and rewrites METADATA, so that a rejected pack has no side effects.
+    unpack_dir = tmp_path_factory.mktemp("wheeldir")
+    with ZipFile(TESTWHEEL_PATH) as zf:
+        zf.extractall(unpack_dir)
+
+    dist_info_dir = unpack_dir.joinpath("test-1.0.dist-info")
+    wheel_file_path = dist_info_dir.joinpath("WHEEL")
+    wheel_file_content = wheel_file_path.read_bytes()
+    assert b"Build" not in wheel_file_content
+    wheel_file_path.write_bytes(
+        wheel_file_content + b"Build: 1/../../outside/pwned-1.0\r\n"
+    )
+    metadata_content = dist_info_dir.joinpath("METADATA").read_bytes()
+
+    dest_dir = tmp_path.joinpath("dest")
+    dest_dir.mkdir()
+
+    with pytest.raises(WheelError, match="Invalid build number or tags"):
+        pack(str(unpack_dir), str(dest_dir), None, "foo")
+
+    assert dist_info_dir.is_dir()
+    assert not unpack_dir.joinpath("test-1.0+foo.dist-info").exists()
+    assert dist_info_dir.joinpath("METADATA").read_bytes() == metadata_content
+    assert not any(dest_dir.iterdir())
+
+
+@pytest.mark.parametrize(
+    "build_tag, error",
+    [
+        pytest.param("abc", "build tag must begin with a digit", id="digitstart"),
+        pytest.param("1-f", "invalid character ('-') in build tag", id="hyphen"),
+    ],
+)
+def test_pack_rejects_invalid_build_number_in_wheel_file(
+    tmp_path_factory: TempPathFactory, tmp_path: Path, build_tag: str, error: str
+) -> None:
+    # A build number taken from the WHEEL file goes into the wheel file name as is,
+    # so it has to pass the same checks as --build-number.
+    unpack_dir = tmp_path_factory.mktemp("wheeldir")
+    with ZipFile(TESTWHEEL_PATH) as zf:
+        zf.extractall(unpack_dir)
+
+    wheel_file_path = unpack_dir.joinpath("test-1.0.dist-info").joinpath("WHEEL")
+    wheel_file_content = wheel_file_path.read_bytes()
+    assert b"Build" not in wheel_file_content
+    wheel_file_path.write_bytes(wheel_file_content + f"Build: {build_tag}\r\n".encode())
+
+    message = re.escape(f"{build_tag!r} in test-1.0.dist-info/WHEEL: {error}")
+    with pytest.raises(WheelError, match=message):
+        pack(str(unpack_dir), str(tmp_path), None)
+
+    assert not any(tmp_path.iterdir())

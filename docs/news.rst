@@ -18,6 +18,11 @@ Release Notes
   the ``Build`` header in the ``WHEEL`` file of the directory being packed contained
   path separators (path traversal)
   (`#704 <https://github.com/pypa/wheel/pull/704>`_)
+- Fixed ``wheel pack`` accepting a ``Build`` header in the ``WHEEL`` file of the
+  directory being packed that is invalid in a wheel file name, and applying
+  ``--local-version`` to the directory before the target wheel file name had been
+  validated
+  (`#704 <https://github.com/pypa/wheel/pull/704>`_)
 
 **0.48.0 (2026-08-12)**
 
