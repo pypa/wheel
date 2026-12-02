@@ -252,7 +252,7 @@ class WininstFileSource(ConvertSource):
         egg_info_found = pyd_found = False
         with ZipFile(self.path) as zip_file:
             for filename in zip_file.namelist():
-                prefix, filename = filename.split("/", 1)
+                _prefix, filename = filename.split("/", 1)
                 if not egg_info_found and (match := egg_info_re.match(filename)):
                     egg_info_found = True
                     self.name = normalize(match.group("name"))
