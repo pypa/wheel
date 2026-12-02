@@ -3,12 +3,14 @@ from __future__ import annotations
 import email.policy
 import os.path
 import re
+from argparse import ArgumentTypeError
 from email.generator import BytesGenerator
 from email.parser import BytesParser
 
 from packaging.version import InvalidVersion, Version
 
 from ..wheelfile import WheelError, WheelFile
+from . import parse_build_tag
 
 DIST_INFO_RE = re.compile(r"^(?P<namever>(?P<name>.+?)-(?P<ver>\d.*?))\.dist-info$")
 
@@ -47,7 +49,8 @@ def pack(
     name = match.group("name")
     version = match.group("ver")
 
-    # Update the local version identifier if requested
+    # Work out the new local version identifier, if requested
+    new_version: str | None = None
     if local_version is not None:
         base_version = version.split("+", 1)[0]
         new_version = (
@@ -65,14 +68,60 @@ def pack(
                 "use '_' instead of '-'"
             )
 
-        new_namever = f"{name}-{new_version}"
-        new_dist_info_dir = f"{new_namever}.dist-info"
+        name_version = f"{name}-{new_version}"
+
+    # Read the tags and the existing build number from .dist-info/WHEEL
+    with open(os.path.join(directory, dist_info_dir, "WHEEL"), "rb") as f:
+        info = BytesParser(policy=email.policy.compat32).parse(f)
+        tags: list[str] = info.get_all("Tag", [])
+        existing_build_number = info.get("Build")
+
+    if not tags:
+        raise WheelError(
+            f"No tags present in {dist_info_dir}/WHEEL; cannot determine target "
+            f"wheel filename"
+        )
+
+    # Set the wheel file name and add/replace/remove the Build tag in the parsed
+    # WHEEL contents
+    build_number = build_number if build_number is not None else existing_build_number
+    if build_number is not None:
+        del info["Build"]
+        if build_number:
+            info["Build"] = build_number
+            name_version += "-" + build_number
+
+    # Reassemble the tags for the wheel file
+    tagline = compute_tagline(tags)
+
+    # Validate the assembled name before anything is written: the build number and
+    # the tags come from the WHEEL file and may contain path separators, and the
+    # wheel must never be written outside the destination directory
+    wheel_name = f"{name_version}-{tagline}.whl"
+    if os.path.basename(wheel_name) != wheel_name:
+        raise WheelError(
+            f"Invalid build number or tags in {dist_info_dir}/WHEEL: "
+            f"wheel name {wheel_name!r} contains a path separator"
+        )
+
+    # The build number in WHEEL ends up in the wheel file name as is, so hold it to
+    # the same rules as --build-number
+    if build_number and build_number == existing_build_number:
+        try:
+            parse_build_tag(build_number)
+        except ArgumentTypeError as e:
+            raise WheelError(
+                f"Invalid build number {build_number!r} in {dist_info_dir}/WHEEL: {e}"
+            ) from None
+
+    # Rename the .dist-info directory and update METADATA for the new local version
+    if new_version is not None:
+        new_dist_info_dir = f"{name}-{new_version}.dist-info"
         os.rename(
             os.path.join(directory, dist_info_dir),
             os.path.join(directory, new_dist_info_dir),
         )
         dist_info_dir = new_dist_info_dir
-        name_version = new_namever
 
         # Update the Version field in .dist-info/METADATA
         metadata_path = os.path.join(directory, dist_info_dir, "METADATA")
@@ -87,36 +136,13 @@ def pack(
         with open(metadata_path, "wb") as f:
             BytesGenerator(f, maxheaderlen=0).flatten(metadata)
 
-    # Read the tags and the existing build number from .dist-info/WHEEL
-    wheel_file_path = os.path.join(directory, dist_info_dir, "WHEEL")
-    with open(wheel_file_path, "rb") as f:
-        info = BytesParser(policy=email.policy.compat32).parse(f)
-        tags: list[str] = info.get_all("Tag", [])
-        existing_build_number = info.get("Build")
-
-        if not tags:
-            raise WheelError(
-                f"No tags present in {dist_info_dir}/WHEEL; cannot determine target "
-                f"wheel filename"
-            )
-
-    # Set the wheel file name and add/replace/remove the Build tag in .dist-info/WHEEL
-    build_number = build_number if build_number is not None else existing_build_number
-    if build_number is not None:
-        del info["Build"]
-        if build_number:
-            info["Build"] = build_number
-            name_version += "-" + build_number
-
-        if build_number != existing_build_number:
-            with open(wheel_file_path, "wb") as f:
-                BytesGenerator(f, maxheaderlen=0).flatten(info)
-
-    # Reassemble the tags for the wheel file
-    tagline = compute_tagline(tags)
+    # Write the Build tag change back to .dist-info/WHEEL
+    if build_number is not None and build_number != existing_build_number:
+        with open(os.path.join(directory, dist_info_dir, "WHEEL"), "wb") as f:
+            BytesGenerator(f, maxheaderlen=0).flatten(info)
 
     # Repack the wheel
-    wheel_path = os.path.join(dest_dir, f"{name_version}-{tagline}.whl")
+    wheel_path = os.path.join(dest_dir, wheel_name)
     with WheelFile(wheel_path, "w") as wf:
         print(f"Repacking wheel as {wheel_path}...", end="", flush=True)
         wf.write_files(directory)

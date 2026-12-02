@@ -14,6 +14,15 @@ Release Notes
 - Fixed the macOS platform-tag warning always using the plural "these files"
   wording, even when only a single library required a higher deployment target
   (`#697 <https://github.com/pypa/wheel/pull/697>`_)
+- Fixed ``wheel pack`` writing the new wheel outside the destination directory when
+  the ``Build`` header in the ``WHEEL`` file of the directory being packed contained
+  path separators (path traversal)
+  (`#704 <https://github.com/pypa/wheel/pull/704>`_)
+- Fixed ``wheel pack`` accepting a ``Build`` header in the ``WHEEL`` file of the
+  directory being packed that is invalid in a wheel file name, and applying
+  ``--local-version`` to the directory before the target wheel file name had been
+  validated
+  (`#704 <https://github.com/pypa/wheel/pull/704>`_)
 
 **0.48.0 (2026-08-12)**
 
