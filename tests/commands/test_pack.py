@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import email.policy
 import os
+import pathlib
 import sys
 from email.generator import BytesGenerator
 from email.message import Message
@@ -255,3 +256,169 @@ def test_pack_invalid_build_tag(
     exc = exc_info.value
     assert exc.returncode == 2
     assert f"error: argument --build-number: {error}" in exc.stderr
+
+
+def assert_only_original_dist_info(unpack_dir: pathlib.Path) -> None:
+    dist_info_dirs = sorted(
+        p.name for p in unpack_dir.iterdir() if p.name.endswith(".dist-info")
+    )
+    assert dist_info_dirs == ["test-1.0.dist-info"]
+
+
+def test_pack_local_version_missing_metadata_leaves_directory(
+    tmp_path_factory: TempPathFactory, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    unpack_dir = tmp_path_factory.mktemp("wheeldir")
+    with ZipFile(TESTWHEEL_PATH) as zf:
+        zf.extractall(unpack_dir)
+
+    (unpack_dir / "test-1.0.dist-info" / "METADATA").unlink()
+
+    argv = [
+        "wheel",
+        "pack",
+        "--dest",
+        str(tmp_path),
+        str(unpack_dir),
+        "--local-version",
+        "l0.cal",
+    ]
+    stdout = StringIO()
+    stderr = StringIO()
+    with monkeypatch.context() as m:
+        m.setattr(sys, "argv", argv)
+        m.setattr(sys, "stdout", stdout)
+        m.setattr(sys, "stderr", stderr)
+        returncode = main()
+
+    assert returncode == 1
+    assert "Missing test-1.0.dist-info/METADATA file" in stderr.getvalue()
+    assert_only_original_dist_info(unpack_dir)
+
+
+def test_pack_local_version_missing_wheel_leaves_directory(
+    tmp_path_factory: TempPathFactory, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    unpack_dir = tmp_path_factory.mktemp("wheeldir")
+    with ZipFile(TESTWHEEL_PATH) as zf:
+        zf.extractall(unpack_dir)
+
+    (unpack_dir / "test-1.0.dist-info" / "WHEEL").unlink()
+
+    argv = [
+        "wheel",
+        "pack",
+        "--dest",
+        str(tmp_path),
+        str(unpack_dir),
+        "--local-version",
+        "l0.cal",
+    ]
+    stdout = StringIO()
+    stderr = StringIO()
+    with monkeypatch.context() as m:
+        m.setattr(sys, "argv", argv)
+        m.setattr(sys, "stdout", stdout)
+        m.setattr(sys, "stderr", stderr)
+        returncode = main()
+
+    assert returncode == 1
+    assert "Missing test-1.0.dist-info/WHEEL file" in stderr.getvalue()
+    assert_only_original_dist_info(unpack_dir)
+
+
+def test_pack_local_version_no_tags_leaves_directory(
+    tmp_path_factory: TempPathFactory, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    unpack_dir = tmp_path_factory.mktemp("wheeldir")
+    with ZipFile(TESTWHEEL_PATH) as zf:
+        zf.extractall(unpack_dir)
+
+    wheel_file_path = unpack_dir / "test-1.0.dist-info" / "WHEEL"
+    wheel_file_path.write_bytes(
+        b"".join(
+            line
+            for line in wheel_file_path.read_bytes().splitlines(keepends=True)
+            if not line.startswith(b"Tag:")
+        )
+    )
+
+    argv = [
+        "wheel",
+        "pack",
+        "--dest",
+        str(tmp_path),
+        str(unpack_dir),
+        "--local-version",
+        "l0.cal",
+    ]
+    stdout = StringIO()
+    stderr = StringIO()
+    with monkeypatch.context() as m:
+        m.setattr(sys, "argv", argv)
+        m.setattr(sys, "stdout", stdout)
+        m.setattr(sys, "stderr", stderr)
+        returncode = main()
+
+    assert returncode == 1
+    assert "No tags present" in stderr.getvalue()
+    assert_only_original_dist_info(unpack_dir)
+
+
+def test_pack_local_version_pack_failure_leaves_directory(
+    tmp_path_factory: TempPathFactory, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    unpack_dir = tmp_path_factory.mktemp("wheeldir")
+    with ZipFile(TESTWHEEL_PATH) as zf:
+        zf.extractall(unpack_dir)
+
+    original_metadata = (unpack_dir / "test-1.0.dist-info" / "METADATA").read_bytes()
+    original_wheel = (unpack_dir / "test-1.0.dist-info" / "WHEEL").read_bytes()
+
+    # a destination whose parent is a file fails the write after the rename; Windows reports it as
+    # FileNotFoundError where POSIX raises NotADirectoryError, so match OSError
+    dest_file = tmp_path / "destfile"
+    dest_file.write_bytes(b"not a directory")
+
+    argv = [
+        "wheel",
+        "pack",
+        "--dest",
+        str(dest_file / "out"),
+        str(unpack_dir),
+        "--local-version",
+        "l0.cal",
+        "--build-number",
+        "7",
+    ]
+    stdout = StringIO()
+    stderr = StringIO()
+    with monkeypatch.context() as m:
+        m.setattr(sys, "argv", argv)
+        m.setattr(sys, "stdout", stdout)
+        m.setattr(sys, "stderr", stderr)
+        with pytest.raises(OSError):
+            main()
+
+    assert_only_original_dist_info(unpack_dir)
+    dist_info = unpack_dir / "test-1.0.dist-info"
+    assert (dist_info / "METADATA").read_bytes() == original_metadata
+    assert (dist_info / "WHEEL").read_bytes() == original_wheel
+
+    # a plain retry (no flags) must be equivalent to a clean pack: it succeeds
+    # and the wheel it produces carries the original, unmodified metadata
+    retry_dest = tmp_path / "retry"
+    retry_dest.mkdir()
+    argv = ["wheel", "pack", "--dest", str(retry_dest), str(unpack_dir)]
+    stdout = StringIO()
+    stderr = StringIO()
+    with monkeypatch.context() as m:
+        m.setattr(sys, "argv", argv)
+        m.setattr(sys, "stdout", stdout)
+        m.setattr(sys, "stderr", stderr)
+        main()
+    (retry_whl,) = retry_dest.glob("*.whl")
+    assert retry_whl.name == "test-1.0-py2.py3-none-any.whl"
+    with ZipFile(retry_whl) as zf:
+        assert zf.read("test-1.0.dist-info/METADATA") == original_metadata
+        assert zf.read("test-1.0.dist-info/WHEEL") == original_wheel
