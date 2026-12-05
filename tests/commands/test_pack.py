@@ -372,6 +372,9 @@ def test_pack_local_version_pack_failure_leaves_directory(
     with ZipFile(TESTWHEEL_PATH) as zf:
         zf.extractall(unpack_dir)
 
+    original_metadata = (unpack_dir / "test-1.0.dist-info" / "METADATA").read_bytes()
+    original_wheel = (unpack_dir / "test-1.0.dist-info" / "WHEEL").read_bytes()
+
     # a destination whose parent is a file fails the write after the rename; Windows reports it as
     # FileNotFoundError where POSIX raises NotADirectoryError, so match OSError
     dest_file = tmp_path / "destfile"
@@ -385,6 +388,8 @@ def test_pack_local_version_pack_failure_leaves_directory(
         str(unpack_dir),
         "--local-version",
         "l0.cal",
+        "--build-number",
+        "7",
     ]
     stdout = StringIO()
     stderr = StringIO()
@@ -396,3 +401,24 @@ def test_pack_local_version_pack_failure_leaves_directory(
             main()
 
     assert_only_original_dist_info(unpack_dir)
+    dist_info = unpack_dir / "test-1.0.dist-info"
+    assert (dist_info / "METADATA").read_bytes() == original_metadata
+    assert (dist_info / "WHEEL").read_bytes() == original_wheel
+
+    # a plain retry (no flags) must be equivalent to a clean pack: it succeeds
+    # and the wheel it produces carries the original, unmodified metadata
+    retry_dest = tmp_path / "retry"
+    retry_dest.mkdir()
+    argv = ["wheel", "pack", "--dest", str(retry_dest), str(unpack_dir)]
+    stdout = StringIO()
+    stderr = StringIO()
+    with monkeypatch.context() as m:
+        m.setattr(sys, "argv", argv)
+        m.setattr(sys, "stdout", stdout)
+        m.setattr(sys, "stderr", stderr)
+        main()
+    (retry_whl,) = retry_dest.glob("*.whl")
+    assert retry_whl.name == "test-1.0-py2.py3-none-any.whl"
+    with ZipFile(retry_whl) as zf:
+        assert zf.read("test-1.0.dist-info/METADATA") == original_metadata
+        assert zf.read("test-1.0.dist-info/WHEEL") == original_wheel

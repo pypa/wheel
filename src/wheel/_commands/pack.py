@@ -6,6 +6,7 @@ import re
 from contextlib import suppress
 from email.generator import BytesGenerator
 from email.parser import BytesParser
+from io import BytesIO
 
 from packaging.version import InvalidVersion, Version
 
@@ -49,6 +50,7 @@ def pack(
     version = match.group("ver")
 
     renamed_to: str | None = None
+    saved_files: dict[str, bytes] = {}
     try:
         # Update the local version identifier if requested
         if local_version is not None:
@@ -78,7 +80,11 @@ def pack(
             metadata_path = os.path.join(directory, dist_info_dir, "METADATA")
             try:
                 with open(metadata_path, "rb") as f:
-                    metadata = BytesParser(policy=email.policy.compat32).parse(f)
+                    metadata_bytes = f.read()
+                metadata = BytesParser(policy=email.policy.compat32).parse(
+                    BytesIO(metadata_bytes)
+                )
+                saved_files["METADATA"] = metadata_bytes
             except FileNotFoundError:
                 raise WheelError(f"Missing {dist_info_dir}/METADATA file") from None
 
@@ -127,6 +133,8 @@ def pack(
                 name_version += "-" + build_number
 
             if build_number != existing_build_number:
+                with open(wheel_file_path, "rb") as f:
+                    saved_files["WHEEL"] = f.read()
                 with open(wheel_file_path, "wb") as f:
                     BytesGenerator(f, maxheaderlen=0).flatten(info)
 
@@ -139,7 +147,15 @@ def pack(
             print(f"Repacking wheel as {wheel_path}...", end="", flush=True)
             wf.write_files(directory)
     except BaseException:
-        # a failure after the rename must not leave the directory under its new name
+        # a failure must not leave the directory or the files this run rewrote
+        # changed: restore the original bytes and the original directory name,
+        # so a plain retry is equivalent to a clean pack
+        for filename, original in saved_files.items():
+            with (
+                suppress(OSError),
+                open(os.path.join(directory, dist_info_dir, filename), "wb") as f,
+            ):
+                f.write(original)
         if renamed_to is not None:
             with suppress(OSError):
                 os.rename(
