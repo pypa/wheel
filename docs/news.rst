@@ -14,6 +14,9 @@ Release Notes
 - Fixed the macOS platform-tag warning always using the plural "these files"
   wording, even when only a single library required a higher deployment target
   (`#697 <https://github.com/pypa/wheel/pull/697>`_)
+- Fixed ``wheel convert`` listing every ``Requires-Dist`` and ``Provides-Extra``
+  entry twice for eggs whose ``PKG-INFO`` already contains them (as written by
+  modern setuptools)
 
 **0.48.0 (2026-08-12)**
 

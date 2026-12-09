@@ -61,7 +61,9 @@ def convert_requires(requires: str, metadata: Message) -> None:
         requirements[extra].append(line)
 
     for key, value in generate_requirements(requirements):
-        metadata.add_header(key, value)
+        # Modern PKG-INFO files already list these
+        if (key, value) not in metadata.items():
+            metadata.add_header(key, value)
 
 
 def convert_pkg_info(pkginfo: str, metadata: Message) -> None:

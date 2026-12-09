@@ -262,6 +262,38 @@ def test_convert_bdist_wininst(
     assert output == f"{bdist_wininst_path}...OK\n"
 
 
+def test_convert_egg_with_requirements_in_pkg_info(tmp_path: Path) -> None:
+    pkginfo = b"""\
+Metadata-Version: 2.4
+Name: sampledist
+Version: 1.0.0
+Requires-Dist: somepackage>=1.5
+Provides-Extra: test
+Requires-Dist: pytest; extra == "test"
+"""
+    requires = b"""\
+somepackage>=1.5
+
+[test]
+pytest
+"""
+    egg_path = tmp_path / "sampledist-1.0.0-py3.12.egg"
+    with zipfile.ZipFile(egg_path, "w") as egg:
+        egg.writestr("EGG-INFO/PKG-INFO", pkginfo)
+        egg.writestr("EGG-INFO/requires.txt", requires)
+
+    convert([str(egg_path)], str(tmp_path), verbose=False)
+    with WheelFile(tmp_path / "sampledist-1.0.0-py312-none-any.whl") as wf:
+        metadata = wf.read("sampledist-1.0.0.dist-info/METADATA").decode("utf-8")
+
+    assert metadata.splitlines()[3:] == [
+        "Requires-Dist: somepackage>=1.5",
+        "Provides-Extra: test",
+        'Requires-Dist: pytest; extra == "test"',
+        "",
+    ]
+
+
 def test_convert_pkg_info_with_empty_description() -> None:
     # Regression test for https://github.com/pypa/wheel/issues/645
     pkginfo = """\
