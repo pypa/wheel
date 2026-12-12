@@ -303,6 +303,131 @@ Home-page: https://example.com
     assert message["Metadata-Version"] == "1.2"
 
 
+def test_convert_pkg_info_preserves_body_description() -> None:
+    body = (
+        "# Sampledist (café)\n"
+        "\n"
+        "From the command line, run `sampledist`.\n"
+        "\n"
+        "    indented code block\n"
+    )
+    pkginfo = (
+        "Metadata-Version: 2.1\n"
+        "Name: Sampledist\n"
+        "Version: 1.0.0\n"
+        "Description-Content-Type: text/markdown\n"
+        "\n"
+        f"{body}"
+    )
+    message = Message()
+    convert_pkg_info(pkginfo, message)
+    assert message["Metadata-Version"] == "2.1"
+    assert message["Description-Content-Type"] == "text/markdown"
+    assert message["Description"] is None
+    assert message.get_payload() == body
+
+
+def test_convert_pkg_info_preserves_body_when_description_header_unknown() -> None:
+    body = "# Sampledist\n\nBody description\n"
+    pkginfo = (
+        "Metadata-Version: 2.1\n"
+        "Name: Sampledist\n"
+        "Version: 1.0.0\n"
+        "Description: UNKNOWN\n"
+        "\n"
+        f"{body}"
+    )
+    message = Message()
+    convert_pkg_info(pkginfo, message)
+    assert message["Description"] is None
+    assert message.get_payload() == body
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        pytest.param("UNKNOWN\n\n", id="unknown"),
+        pytest.param("   \n", id="whitespace"),
+    ],
+)
+def test_convert_pkg_info_ignores_unknown_and_whitespace_body(body: str) -> None:
+    pkginfo = f"Metadata-Version: 2.1\nName: Sampledist\nVersion: 1.0.0\n\n{body}"
+    message = Message()
+    convert_pkg_info(pkginfo, message)
+    assert message.get_payload() is None
+
+
+def test_convert_pkg_info_description_header_takes_precedence_over_body() -> None:
+    pkginfo = (
+        "Metadata-Version: 2.1\n"
+        "Name: Sampledist\n"
+        "Version: 1.0.0\n"
+        "Description: Header description\n"
+        "\n"
+        "Body description\n"
+    )
+    message = Message()
+    convert_pkg_info(pkginfo, message)
+    assert message["Description"] is None
+    assert message.get_payload() == "Header description\n\n\n"
+
+
+@pytest.mark.parametrize("source_kind", ["egg_file", "egg_dir", "wininst"])
+def test_convert_preserves_metadata_body_description(
+    source_kind: str, tmp_path: Path
+) -> None:
+    body = "# Sampledist (café)\n\nFrom the command line, run `sampledist`.\n"
+    pkg_info = (
+        "Metadata-Version: 2.4\n"
+        "Name: Sampledist\n"
+        "Version: 1.0.0\n"
+        "Description-Content-Type: text/markdown\n"
+        "\n"
+        f"{body}"
+    ).encode()
+
+    if source_kind == "egg_file":
+        source_path = tmp_path / "Sampledist-1.0.0.egg"
+        with zipfile.ZipFile(source_path, "w") as zf:
+            zf.writestr("sampledist/__init__.py", b"")
+            zf.writestr("EGG-INFO/PKG-INFO", pkg_info)
+            zf.writestr("EGG-INFO/requires.txt", b"somepackage>=1.5\n")
+    elif source_kind == "egg_dir":
+        source_path = tmp_path / "Sampledist-1.0.0.egg"
+        (source_path / "sampledist").mkdir(parents=True)
+        (source_path / "EGG-INFO").mkdir()
+        (source_path / "sampledist" / "__init__.py").write_bytes(b"")
+        (source_path / "EGG-INFO" / "PKG-INFO").write_bytes(pkg_info)
+        (source_path / "EGG-INFO" / "requires.txt").write_bytes(b"somepackage>=1.5\n")
+    else:
+        source_path = tmp_path / "Sampledist-1.0.0-any.exe"
+        with zipfile.ZipFile(source_path, "w") as zf:
+            zf.writestr("PURELIB/sampledist/__init__.py", b"")
+            zf.writestr("PURELIB/Sampledist-1.0.0.egg-info/PKG-INFO", pkg_info)
+            zf.writestr(
+                "PURELIB/Sampledist-1.0.0.egg-info/requires.txt",
+                b"somepackage>=1.5\n",
+            )
+
+    dest_dir = tmp_path / "dest"
+    dest_dir.mkdir()
+    convert([str(source_path)], str(dest_dir), verbose=False)
+
+    wheel_path = next(dest_dir.glob("*.whl"))
+    with WheelFile(wheel_path) as wf:
+        metadata = wf.read("sampledist-1.0.0.dist-info/METADATA").decode("utf-8")
+
+    assert metadata == (
+        "Metadata-Version: 2.4\n"
+        "Name: Sampledist\n"
+        "Version: 1.0.0\n"
+        "Description-Content-Type: text/markdown\n"
+        "Requires-Dist: somepackage>=1.5\n"
+        "\n"
+        f"{body}"
+    )
+
+
 def test_convert_rejects_egginfo_path_traversal(tmp_path: Path) -> None:
     # A malicious installer whose egg-info name is an absolute path must not be
     # written as a wheel outside the destination directory.

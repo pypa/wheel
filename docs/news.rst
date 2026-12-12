@@ -14,6 +14,8 @@ Release Notes
 - Fixed the macOS platform-tag warning always using the plural "these files"
   wording, even when only a single library required a higher deployment target
   (`#697 <https://github.com/pypa/wheel/pull/697>`_)
+- Fixed ``wheel convert`` dropping the package description when ``PKG-INFO`` stores
+  it in the message body (Metadata 2.1+) instead of a ``Description`` header
 
 **0.48.0 (2026-08-12)**
 
