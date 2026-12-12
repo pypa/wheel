@@ -85,7 +85,8 @@ def pack(
         del metadata["Version"]
         metadata["Version"] = new_version
         with open(metadata_path, "wb") as f:
-            BytesGenerator(f, maxheaderlen=0).flatten(metadata)
+            # An mbox-style escape on "From " lines changes the project description.
+            BytesGenerator(f, mangle_from_=False, maxheaderlen=0).flatten(metadata)
 
     # Read the tags and the existing build number from .dist-info/WHEEL
     wheel_file_path = os.path.join(directory, dist_info_dir, "WHEEL")
