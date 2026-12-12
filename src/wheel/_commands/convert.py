@@ -93,6 +93,14 @@ def convert_pkg_info(pkginfo: str, metadata: Message) -> None:
         else:
             metadata.add_header(key, value)
 
+    payload = parsed_message.get_payload()
+    if (
+        metadata.get_payload() is None
+        and payload
+        and not (isinstance(payload, str) and payload.strip() in ("", "UNKNOWN"))
+    ):
+        metadata.set_payload(payload)
+
     metadata.replace_header(
         "Metadata-Version",
         _compatible_metadata_version(metadata_version),
