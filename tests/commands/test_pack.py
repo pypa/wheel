@@ -7,8 +7,9 @@ from email.generator import BytesGenerator
 from email.message import Message
 from email.parser import BytesParser
 from io import StringIO
+from pathlib import Path
 from subprocess import CalledProcessError
-from zipfile import Path, ZipFile
+from zipfile import ZipFile
 
 import pytest
 from pytest import TempPathFactory
@@ -169,6 +170,23 @@ def test_pack_local_version(
 
         wheel_file_content = parser.parsebytes(zf.read(f"{dist_info_prefix}/WHEEL"))
         assert wheel_file_content["Wheel-Version"] == "1.0"
+
+
+def test_pack_local_version_preserves_description(tmp_path: Path) -> None:
+    unpack_dir = tmp_path / "unpacked"
+    with ZipFile(TESTWHEEL_PATH) as zf:
+        zf.extractall(unpack_dir)
+
+    description = b"# Usage\n\nFrom the project root, run `make`.\n"
+    (unpack_dir / "test-1.0.dist-info" / "METADATA").write_bytes(
+        b"Metadata-Version: 2.1\nName: test\nVersion: 1.0\n"
+        b"Description-Content-Type: text/markdown\n\n" + description
+    )
+
+    run_command("pack", "--dest", tmp_path, unpack_dir, "--local-version", "local")
+    with ZipFile(tmp_path / "test-1.0+local-py2.py3-none-any.whl") as zf:
+        metadata = zf.read("test-1.0+local.dist-info/METADATA")
+        assert metadata.partition(b"\n\n")[2] == description
 
 
 def test_pack_local_version_rejects_hyphen(
