@@ -7,6 +7,8 @@ from textwrap import dedent
 
 import pytest
 from _pytest.fixtures import SubRequest
+from packaging.tags import cpython_tags
+from packaging.utils import parse_wheel_filename
 from pytest import TempPathFactory
 
 import wheel
@@ -100,7 +102,7 @@ def expected_wheelfile(arch: str) -> bytes:
     if arch == "any":
         text += "Tag: py2-none-any\nTag: py3-none-any\n\n"
     else:
-        text += f"Tag: py37-cp37-{arch}\n\n"
+        text += f"Tag: cp37-cp37-{arch}\n\n"
 
     return text.encode("utf-8")
 
@@ -182,7 +184,7 @@ def expected_wheel_filename(pyver: str | None, arch: str) -> str:
     if arch != "any":
         pyver = pyver.replace(".", "") if pyver else "py2.py3"
         abiver = pyver.replace("py", "cp")
-        return f"sampledist-1.0.0-{pyver}-{abiver}-{arch}.whl"
+        return f"sampledist-1.0.0-{abiver}-{abiver}-{arch}.whl"
     else:
         return "sampledist-1.0.0-py2.py3-none-any.whl"
 
@@ -213,6 +215,26 @@ def test_convert_egg_file(
         assert wf.read("sampledist-1.0.0.dist-info/entry_points.txt") == b""
 
     assert output == f"{egg_path}...OK\n"
+
+
+@pytest.mark.parametrize("binary", [True, False])
+def test_convert_versioned_egg_tags(tmp_path: Path, binary: bool) -> None:
+    suffix = "-linux-x86_64" if binary else ""
+    egg = tmp_path / f"Sampledist-1.0.0-py3.11{suffix}.egg"
+    with zipfile.ZipFile(egg, "w") as archive:
+        archive.writestr("EGG-INFO/PKG-INFO", PKG_INFO)
+        archive.writestr("sampledist/__init__.py", b"")
+        if binary:
+            archive.writestr("sampledist/demo.cpython-311-x86_64-linux-gnu.so", b"")
+
+    run_command("convert", "--dest", tmp_path, egg)
+    wheel_path = next(tmp_path.glob("*.whl"))
+    tags = parse_wheel_filename(wheel_path.name)[-1]
+    if binary:
+        supported = cpython_tags((3, 11), abis=["cp311"], platforms=["linux_x86_64"])
+        assert tags.intersection(supported)
+    else:
+        assert {str(tag) for tag in tags} == {"py311-none-any"}
 
 
 def test_convert_egg_directory(
