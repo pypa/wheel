@@ -316,6 +316,10 @@ def convert(files: list[str], dest_dir: str, verbose: bool) -> None:
             if verbose:
                 print(f"{archive}...", flush=True, end="")
 
+            # A CPython-specific ABI needs a cpXY interpreter tag without ABI flags.
+            if interpreter := re.match(r"cp[0-9]+", source.abi):
+                source.pyver = interpreter.group()
+
             dest_path = Path(dest_dir) / (
                 f"{source.name}-{source.version}-{source.pyver}-{source.abi}"
                 f"-{source.platform}.whl"
