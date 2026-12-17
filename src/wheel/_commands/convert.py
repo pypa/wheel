@@ -303,7 +303,8 @@ class WininstFileSource(ConvertSource):
 
 def convert(files: list[str], dest_dir: str, verbose: bool) -> None:
     for pat in files:
-        for archive in iglob(pat):
+        archives = (pat,) if os.path.exists(pat) else iglob(pat)
+        for archive in archives:
             path = Path(archive)
             if path.suffix == ".egg":
                 if path.is_dir():

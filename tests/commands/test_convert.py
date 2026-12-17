@@ -215,6 +215,22 @@ def test_convert_egg_file(
     assert output == f"{egg_path}...OK\n"
 
 
+@pytest.mark.parametrize(("folder", "expected"), [("[dev]", b"[dev]"), ("[de]", b"d")])
+def test_convert_bracketed_path(tmp_path: Path, folder: str, expected: bytes) -> None:
+    name = "Sampledist-1.0.0.egg"
+    for directory in ("[dev]", "d"):
+        path = tmp_path / directory / name
+        path.parent.mkdir()
+        with zipfile.ZipFile(path, "w") as egg:
+            egg.writestr("EGG-INFO/PKG-INFO", PKG_INFO)
+            egg.writestr("origin.txt", directory)
+
+    run_command("convert", "--dest-dir", tmp_path, tmp_path / folder / name)
+
+    with WheelFile(next(tmp_path.glob("*.whl"))) as wf:
+        assert wf.read("origin.txt") == expected
+
+
 def test_convert_egg_directory(
     egg_path: Path,
     tmp_path: Path,
