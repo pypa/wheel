@@ -103,3 +103,32 @@ def test_chmod_unpack_tree_root(tmp_path_factory: TempPathFactory) -> None:
     run_command("unpack", "--dest", extract_root_path, wheel_path)
 
     assert stat.S_IMODE(unpack_path.stat().st_mode) == 0o755
+
+
+@pytest.mark.skipif(
+    platform.system() == "Windows", reason="Windows does not support chmod()"
+)
+def test_unpack_no_unix_mode_bits(tmp_path_factory: TempPathFactory) -> None:
+    wheel_path = tmp_path_factory.mktemp("build") / "test-1.0-py3-none-any.whl"
+    with WheelFile(wheel_path, "w") as wf:
+        wf.writestr(
+            "test-1.0.dist-info/METADATA",
+            "Metadata-Version: 2.4\nName: test\nVersion: 1.0\n",
+        )
+        # DOS-only external_attr values, as written by zip tools on Windows:
+        # no Unix mode bits at all
+        zinfo = ZipInfo("payload.txt", date_time=(2020, 1, 1, 0, 0, 0))
+        zinfo.external_attr = 0x20
+        wf.writestr(zinfo, b"payload")
+        zinfo = ZipInfo("subdir/", date_time=(2020, 1, 1, 0, 0, 0))
+        zinfo.external_attr = 0x10
+        wf.writestr(zinfo, b"")
+
+    extract_path = tmp_path_factory.mktemp("extract")
+    run_command("unpack", "--dest", extract_path, wheel_path)
+
+    payload_path = extract_path / "test-1.0" / "payload.txt"
+    assert payload_path.read_bytes() == b"payload"
+    assert stat.S_IMODE(payload_path.stat().st_mode) & 0o400
+    subdir_path = extract_path / "test-1.0" / "subdir"
+    assert stat.S_IMODE(subdir_path.stat().st_mode) & 0o700 == 0o700
