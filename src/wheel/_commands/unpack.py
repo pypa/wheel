@@ -28,7 +28,13 @@ def unpack(path: str, dest: str = ".") -> None:
             # Set permissions to the same values as they were set in the archive
             # We have to do this manually due to
             # https://github.com/python/cpython/issues/59999
-            permissions = zinfo.external_attr >> 16 & 0o777
-            target_path.chmod(permissions)
+            unix_mode = zinfo.external_attr >> 16
+            if unix_mode:
+                # Entries without Unix mode bits (e.g. zipped on Windows)
+                # state no opinion on permissions; keep the default
+                # extraction permissions instead of chmod-ing to 000.
+                # The mask keeps only the rwx bits, so file-type and
+                # setuid/setgid/sticky bits are not applied.
+                target_path.chmod(unix_mode & 0o777)
 
     print("OK")

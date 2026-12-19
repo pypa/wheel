@@ -4,6 +4,10 @@ Release Notes
 **UNRELEASED**
 
 - Dropped support for Python 3.9 and 3.10
+- Fixed ``wheel unpack`` chmod-ing entries that carry no Unix mode bits
+  (for example wheels zipped on Windows) to ``000``, leaving the unpacked
+  files and directories unreadable; such entries now keep the default
+  extraction permissions
 - Fixed ``wheel unpack`` taking the mode of the unpack directory itself from the
   archive when a wheel contains a member whose name is made up entirely of empty,
   ``.`` or ``..`` path components (such as ``../``), which let a malicious wheel
