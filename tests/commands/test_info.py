@@ -12,6 +12,7 @@ from unittest.mock import patch
 import pytest
 
 from wheel._commands.info import info
+from wheel.wheelfile import WheelFile
 
 from .util import run_command
 
@@ -105,6 +106,25 @@ def test_info_basic() -> None:
     # Check file information
     assert "Files: 14" in output
     assert "Size: 8,114 bytes" in output
+
+
+@pytest.mark.parametrize("legacy", ["", "License: Legacy license\n"])
+def test_info_license_expression(tmp_path: os.PathLike[str], legacy: str) -> None:
+    wheel_path = os.path.join(tmp_path, "sample-1.0-py3-none-any.whl")
+    with WheelFile(wheel_path, "w") as wf:
+        wf.writestr(
+            "sample-1.0.dist-info/WHEEL",
+            "Wheel-Version: 1.0\nRoot-Is-Purelib: true\nTag: py3-none-any\n",
+        )
+        wf.writestr(
+            "sample-1.0.dist-info/METADATA",
+            "Metadata-Version: 2.4\nName: sample\nVersion: 1.0\n"
+            f"{legacy}License-Expression: MIT OR Apache-2.0\n",
+        )
+
+    output = run_command("info", wheel_path)
+    assert "License: MIT OR Apache-2.0" in output.splitlines()
+    assert "Legacy license" not in output
 
 
 def test_info_generator() -> None:

@@ -84,7 +84,9 @@ def info(path: str, verbose: bool = False) -> None:
                 if homepage and homepage != "UNKNOWN":
                     print(f"Home-page: {homepage}")
 
-                license_info = pkg_metadata.get("License")
+                license_info = pkg_metadata.get(
+                    "License-Expression", pkg_metadata.get("License")
+                )
                 if license_info and license_info != "UNKNOWN":
                     print(f"License: {license_info}")
 
