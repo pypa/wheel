@@ -32,7 +32,9 @@ def unpack(path: str, dest: str = ".") -> None:
             if unix_mode:
                 # Entries without Unix mode bits (e.g. zipped on Windows)
                 # state no opinion on permissions; keep the default
-                # extraction permissions instead of chmod-ing to 000
+                # extraction permissions instead of chmod-ing to 000.
+                # The mask keeps only the rwx bits, so file-type and
+                # setuid/setgid/sticky bits are not applied.
                 target_path.chmod(unix_mode & 0o777)
 
     print("OK")
