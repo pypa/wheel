@@ -63,6 +63,9 @@ def convert_requires(requires: str, metadata: Message) -> None:
     for key, value in generate_requirements(requirements):
         metadata.add_header(key, value)
 
+    if "Provides-Extra" in metadata and metadata["Metadata-Version"] == "1.2":
+        metadata.replace_header("Metadata-Version", "2.1")
+
 
 def convert_pkg_info(pkginfo: str, metadata: Message) -> None:
     parsed_message = Parser().parsestr(pkginfo)
