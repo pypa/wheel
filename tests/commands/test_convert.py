@@ -11,7 +11,12 @@ from pytest import TempPathFactory
 
 import wheel
 from commands.util import run_command
-from wheel._commands.convert import convert, convert_pkg_info, egg_filename_re
+from wheel._commands.convert import (
+    convert,
+    convert_pkg_info,
+    convert_requires,
+    egg_filename_re,
+)
 from wheel.wheelfile import WheelError, WheelFile
 
 PKG_INFO = """\
@@ -301,6 +306,17 @@ Home-page: https://example.com
     message = Message()
     convert_pkg_info(pkginfo, message)
     assert message["Metadata-Version"] == "1.2"
+
+
+@pytest.mark.parametrize(
+    ("version", "expected"), [("1.1", "2.1"), ("1.2", "2.1"), ("2.4", "2.4")]
+)
+def test_convert_requires_with_extra(version: str, expected: str) -> None:
+    message = Message()
+    convert_pkg_info(f"Metadata-Version: {version}\n", message)
+    convert_requires("[test]\npytest\n", message)
+    assert message["Provides-Extra"] == "test"
+    assert message["Metadata-Version"] == expected
 
 
 def test_convert_rejects_egginfo_path_traversal(tmp_path: Path) -> None:
