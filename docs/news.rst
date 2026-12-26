@@ -3,6 +3,13 @@ Release Notes
 
 **UNRELEASED**
 
+- Fixed ``wheel unpack`` following symlinks already present in the
+  destination directory, which let a crafted wheel write to and change the
+  permissions of files outside the unpack tree; members with absolute,
+  drive-qualified, backslash-separated or ``..`` paths, duplicate or
+  conflicting paths, and non-regular file types are now rejected before
+  anything is extracted instead of being silently remapped into the
+  destination
 - Dropped support for Python 3.9 and 3.10
 - Fixed ``wheel unpack`` taking the mode of the unpack directory itself from the
   archive when a wheel contains a member whose name is made up entirely of empty,
