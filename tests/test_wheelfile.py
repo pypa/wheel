@@ -184,6 +184,20 @@ def test_write_str(wheel_path: Path) -> None:
         )
 
 
+def test_write_exclusive(wheel_path: Path) -> None:
+    # Exclusive creation ("x") is advertised alongside "w", so it must also
+    # write RECORD; otherwise the resulting wheel cannot be read back.
+    with WheelFile(wheel_path, "x") as wf:
+        wf.writestr("hello.py", 'print("Hello, world!")\n')
+
+    with WheelFile(wheel_path) as wf:
+        assert wf.namelist() == ["hello.py", "test-1.0.dist-info/RECORD"]
+        assert wf.read("hello.py") == b'print("Hello, world!")\n'
+
+    with pytest.raises(FileExistsError):
+        WheelFile(wheel_path, "x")
+
+
 def test_timestamp(
     tmp_path_factory: TempPathFactory, wheel_path: Path, monkeypatch: MonkeyPatch
 ) -> None:
