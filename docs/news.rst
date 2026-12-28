@@ -3,6 +3,8 @@ Release Notes
 
 **UNRELEASED**
 
+- Fixed ``WheelFile`` opened in exclusive creation mode (``"x"``) not writing
+  the ``RECORD`` file, which produced a wheel that could not be read back
 - Dropped support for Python 3.9 and 3.10
 - Fixed ``wheel unpack`` taking the mode of the unpack directory itself from the
   archive when a wheel contains a member whose name is made up entirely of empty,

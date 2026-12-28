@@ -237,7 +237,7 @@ class WheelFile(ZipFile):
 
     def close(self) -> None:
         # Write RECORD
-        if self.fp is not None and self.mode == "w" and self._file_hashes:
+        if self.fp is not None and self.mode in ("w", "x") and self._file_hashes:
             data = StringIO()
             writer = csv.writer(data, delimiter=",", quotechar='"', lineterminator="\n")
             writer.writerows(
