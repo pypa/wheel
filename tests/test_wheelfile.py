@@ -2,8 +2,10 @@ from __future__ import annotations
 
 import stat
 import sys
+import zipfile
+from io import FileIO
 from pathlib import Path
-from zipfile import ZIP_DEFLATED, ZipFile
+from zipfile import ZIP_DEFLATED, ZIP_STORED, ZipFile, ZipInfo
 
 import pytest
 from pytest import MonkeyPatch, TempPathFactory
@@ -182,6 +184,81 @@ def test_write_str(wheel_path: Path) -> None:
             '"hello/h,ll,.py",sha256=bv-QV3RciQC2v3zL8Uvhd_arp40J5A9xmyubN34OVwo,25\n'
             "test-1.0.dist-info/RECORD,,\n"
         )
+
+
+@pytest.mark.parametrize("compress_type", [None, ZIP_STORED])
+def test_write_in_chunks(
+    wheel_path: Path, monkeypatch: MonkeyPatch, compress_type: int | None
+) -> None:
+    monkeypatch.setenv("SOURCE_DATE_EPOCH", "315532800")
+    monkeypatch.setattr(zipfile, "ZIP64_LIMIT", 1024)
+    source = wheel_path.with_name("data.bin")
+    data = bytes(range(256)) * 8193
+    source.write_bytes(data)
+
+    class BoundedReader(FileIO):
+        def read(self, size: int = -1) -> bytes:
+            assert 0 < size < len(data)
+            return super().read(size)
+
+    monkeypatch.setattr("wheel.wheelfile.open", BoundedReader, raising=False)
+    with WheelFile(wheel_path, "w") as wf:
+        wf.write(str(source), "pkg/data.bin", compress_type)
+
+    with WheelFile(wheel_path) as wf:
+        assert wf.read("pkg/data.bin") == data
+
+    with ZipFile(wheel_path) as zf:
+        info = zf.getinfo("pkg/data.bin")
+        assert info.date_time == (1980, 1, 1, 0, 0, 0)
+        assert info.external_attr == source.stat().st_mode << 16
+        assert info.compress_type == (
+            ZIP_DEFLATED if compress_type is None else compress_type
+        )
+        assert info.file_size == len(data)
+
+    if compress_type == ZIP_STORED:
+        archive = wheel_path.read_bytes()
+        info = ZipInfo("pkg/data.bin", date_time=(1980, 1, 1, 0, 0, 0))
+        info.external_attr = source.stat().st_mode << 16
+        info.compress_type = ZIP_STORED
+        with WheelFile(wheel_path, "w") as wf:
+            wf.writestr(info, data)
+
+        assert wheel_path.read_bytes() == archive
+
+
+def test_write_short_read(wheel_path: Path, monkeypatch: MonkeyPatch) -> None:
+    source = wheel_path.with_name("short.bin")
+    source.write_bytes(b"x" * 2**20)
+
+    class ShortReader(FileIO):
+        def read(self, size: int = -1) -> bytes:
+            return b"" if self.tell() else super().read(1)
+
+    monkeypatch.setattr("wheel.wheelfile.open", ShortReader, raising=False)
+    with (
+        WheelFile(wheel_path, "w") as wf,
+        pytest.raises(OSError, match="Unexpected end of file"),
+    ):
+        wf.write(str(source), "short")
+
+
+def test_write_own_archive(wheel_path: Path, monkeypatch: MonkeyPatch) -> None:
+    class SnapshotReader(FileIO):
+        def read(self, size: int = -1) -> bytes:
+            chunk = super().read(size)
+            assert self.tell() <= len(snapshot)
+            return chunk
+
+    with WheelFile(wheel_path, "w", compression=ZIP_STORED) as wf:
+        wf.writestr("before", b"x" * (2**20 + 1))
+        snapshot = wheel_path.read_bytes()
+        monkeypatch.setattr("wheel.wheelfile.open", SnapshotReader, raising=False)
+        wf.write(str(wheel_path), "snapshot")
+
+    with WheelFile(wheel_path) as wf:
+        assert wf.read("snapshot") == snapshot
 
 
 def test_timestamp(
