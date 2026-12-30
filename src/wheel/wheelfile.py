@@ -204,27 +204,39 @@ class WheelFile(ZipFile):
             zinfo.compress_type = (
                 self.compression if compress_type is None else compress_type
             )
-            if st.st_size <= _CHUNK_SIZE:
-                self.writestr(zinfo, f.read(), compress_type)
+            if self.mode == "w" and st.st_size > _CHUNK_SIZE:
+                self._write_stream(zinfo, f, st.st_size)
                 return
 
-            # Give zipfile the size up front for ZIP64. Limit the read in case
-            # the input grows during packing (e.g. it is the output wheel).
-            zinfo.file_size = remaining = st.st_size
-            hash_ = self._default_algorithm()
-            with self.open(zinfo, "w") as dest:
+            # Close the input before modifying an existing wheel.
+            data = f.read()
+
+        self.writestr(zinfo, data, compress_type)
+
+    def _write_stream(self, zinfo: ZipInfo, source: IO[bytes], size: int) -> None:
+        # Give zipfile the size up front for ZIP64. Limit the read in case
+        # the input grows during packing (e.g. it is the output wheel).
+        zinfo.file_size = remaining = size
+        hash_ = self._default_algorithm()
+        dest = self.open(zinfo, "w")
+        try:
+            with dest:
                 while remaining:
-                    chunk = f.read(min(remaining, _CHUNK_SIZE))
+                    chunk = source.read(min(remaining, _CHUNK_SIZE))
                     if not chunk:
-                        raise OSError(f"Unexpected end of file: {filename!r}")
+                        raise OSError(f"Unexpected end of file: {zinfo.filename!r}")
                     dest.write(chunk)
                     hash_.update(chunk)
                     remaining -= len(chunk)
-
-        fname = zinfo.filename
-        log.info("adding %r", fname)
-        if fname != self.record_path:
-            self._record_hash(fname, zinfo.file_size, hash_.name, hash_.digest())
+            fname = zinfo.filename
+            log.info("adding %r", fname)
+            if fname != self.record_path:
+                self._record_hash(fname, zinfo.file_size, hash_.name, hash_.digest())
+        except BaseException:
+            # zipfile can commit a partial member even on error. Close the
+            # archive without generating a RECORD for an incomplete wheel.
+            ZipFile.close(self)
+            raise
 
     def writestr(
         self,

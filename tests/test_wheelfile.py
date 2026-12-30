@@ -228,20 +228,83 @@ def test_write_in_chunks(
         assert wheel_path.read_bytes() == archive
 
 
-def test_write_short_read(wheel_path: Path, monkeypatch: MonkeyPatch) -> None:
+@pytest.mark.parametrize("error", [None, OSError, KeyboardInterrupt])
+def test_write_short_read(
+    wheel_path: Path, monkeypatch: MonkeyPatch, error: type[BaseException] | None
+) -> None:
     source = wheel_path.with_name("short.bin")
     source.write_bytes(b"x" * 2**20)
 
     class ShortReader(FileIO):
         def read(self, size: int = -1) -> bytes:
-            return b"" if self.tell() else super().read(1)
+            if not self.tell():
+                return super().read(1)
+            if error is not None:
+                raise error("source read failed")
+            return b""
 
     monkeypatch.setattr("wheel.wheelfile.open", ShortReader, raising=False)
+    with WheelFile(wheel_path, "w") as wf:
+        wf.writestr("before", b"before")
+        message = "source read failed" if error else "Unexpected end of file"
+        with pytest.raises(error or OSError, match=message):
+            wf.write(str(source), "short")
+        with pytest.raises(ValueError):
+            wf.writestr("after", b"after")
+
+    with pytest.raises(WheelError, match="Missing .*RECORD"):
+        WheelFile(wheel_path)
+
+
+@pytest.mark.parametrize("failure", ["read", "close"])
+def test_failed_input_does_not_change_existing_wheel(
+    wheel_path: Path, monkeypatch: MonkeyPatch, failure: str
+) -> None:
+    with WheelFile(wheel_path, "w") as wf:
+        wf.writestr("before", b"before")
+    archive = wheel_path.read_bytes()
+    source = wheel_path.with_name("large.bin")
+    source.write_bytes(b"x" * 2**20)
+
+    class FaultyInput(FileIO):
+        def read(self, size: int = -1) -> bytes:
+            if failure == "read":
+                raise OSError("source read failed")
+            return super().read(size)
+
+        def close(self) -> None:
+            super().close()
+            if failure == "close":
+                raise OSError("source close failed")
+
+    monkeypatch.setattr("wheel.wheelfile.open", FaultyInput, raising=False)
     with (
-        WheelFile(wheel_path, "w") as wf,
-        pytest.raises(OSError, match="Unexpected end of file"),
+        WheelFile(wheel_path, "a") as wf,
+        pytest.raises(OSError, match=f"source {failure} failed"),
     ):
-        wf.write(str(source), "short")
+        wf.write(str(source), "large")
+
+    assert wheel_path.read_bytes() == archive
+
+
+def test_write_close_error(wheel_path: Path, monkeypatch: MonkeyPatch) -> None:
+    source = wheel_path.with_name("large.bin")
+    data = b"x" * 2**20
+    source.write_bytes(data)
+
+    class CloseError(FileIO):
+        def close(self) -> None:
+            super().close()
+            raise OSError("source close failed")
+
+    monkeypatch.setattr("wheel.wheelfile.open", CloseError, raising=False)
+    with WheelFile(wheel_path, "w") as wf:
+        wf.writestr("before", b"before")
+        with pytest.raises(OSError, match="source close failed"):
+            wf.write(str(source), "large")
+
+    with WheelFile(wheel_path) as wf:
+        assert wf.read("large") == data
 
 
 def test_write_own_archive(wheel_path: Path, monkeypatch: MonkeyPatch) -> None:
