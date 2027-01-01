@@ -106,7 +106,8 @@ def test_chmod_unpack_tree_root(tmp_path_factory: TempPathFactory) -> None:
 
 
 @pytest.mark.skipif(
-    platform.system() == "Windows", reason="Windows does not support UNIX-like permissions"
+    platform.system() == "Windows",
+    reason="Windows does not support UNIX-like permissions",
 )
 def test_unpack_keeps_permissions_without_unix_mode_bits(
     tmp_path_factory: TempPathFactory,
