@@ -103,3 +103,29 @@ def test_chmod_unpack_tree_root(tmp_path_factory: TempPathFactory) -> None:
     run_command("unpack", "--dest", extract_root_path, wheel_path)
 
     assert stat.S_IMODE(unpack_path.stat().st_mode) == 0o755
+
+
+@pytest.mark.skipif(
+    platform.system() == "Windows",
+    reason="Windows does not support UNIX-like permissions",
+)
+def test_unpack_keeps_permissions_without_unix_mode_bits(
+    tmp_path_factory: TempPathFactory,
+) -> None:
+    """An entry that states no Unix mode must not be unpacked as mode 000."""
+    wheel_path = tmp_path_factory.mktemp("build") / "test-1.0-py3-none-any.whl"
+    with WheelFile(wheel_path, "w") as wf:
+        wf.writestr(
+            "test-1.0.dist-info/METADATA",
+            "Metadata-Version: 2.4\nName: test\nVersion: 1.0\n",
+        )
+        info = ZipInfo("test-1.0/package/module.py", date_time=(2020, 1, 1, 0, 0, 0))
+        info.external_attr = 0x20  # DOS archive bit only, no Unix mode bits
+        wf.writestr(info, "print('hello world')\n")
+
+    extract_path = tmp_path_factory.mktemp("extract")
+    run_command("unpack", "--dest", extract_path, wheel_path)
+
+    module = extract_path / "test-1.0" / "test-1.0" / "package" / "module.py"
+    assert stat.S_IMODE(module.stat().st_mode) & stat.S_IRUSR
+    assert module.read_text("utf-8") == "print('hello world')\n"

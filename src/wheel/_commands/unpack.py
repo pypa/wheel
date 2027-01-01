@@ -28,7 +28,11 @@ def unpack(path: str, dest: str = ".") -> None:
             # Set permissions to the same values as they were set in the archive
             # We have to do this manually due to
             # https://github.com/python/cpython/issues/59999
+            # Entries written without Unix mode bits (Windows zip tools leave
+            # only the DOS attributes) report 0 here; keep the permissions
+            # ``extract`` gave them rather than revoking access to them.
             permissions = zinfo.external_attr >> 16 & 0o777
-            target_path.chmod(permissions)
+            if permissions:
+                target_path.chmod(permissions)
 
     print("OK")
