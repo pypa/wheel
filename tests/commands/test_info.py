@@ -198,3 +198,73 @@ def test_info_short_verbose_flag() -> None:
     # Should include file listing like --verbose
     assert "File listing:" in output
     assert "hello/hello.py" in output
+
+
+def _build_wheel_without_member(
+    src_whl: str, dest_dir: os.PathLike[str], member_suffix: str
+) -> str:
+    """Copy a wheel omitting a dist-info member from both archive and RECORD."""
+    dest_whl = os.path.join(dest_dir, os.path.basename(src_whl))
+    with zipfile.ZipFile(src_whl, "r") as zr, zipfile.ZipFile(dest_whl, "w") as zw:
+        record_path = next(n for n in zr.namelist() if n.endswith("/RECORD"))
+        dropped_path = next(n for n in zr.namelist() if n.endswith(member_suffix))
+        for item in zr.infolist():
+            if item.filename == dropped_path:
+                continue
+            if item.filename == record_path:
+                lines = [
+                    line
+                    for line in zr.read(record_path).decode().splitlines()
+                    if not line.startswith(f"{dropped_path},")
+                ]
+                zw.writestr(item, ("\n".join(lines) + "\n").encode())
+            else:
+                zw.writestr(item, zr.read(item.filename))
+    return dest_whl
+
+
+def test_info_missing_wheel_metadata(
+    tmp_path: os.PathLike[str], capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Test that missing WHEEL warns to stderr instead of raising WheelError."""
+    whl = _build_wheel_without_member(TESTWHEEL_PATH, tmp_path, "/WHEEL")
+    info(whl)
+    captured = capsys.readouterr()
+
+    assert "Warning: WHEEL metadata file not found" in captured.err
+    assert "Name: test" in captured.out
+    assert "Summary: Test module" in captured.out
+
+
+def test_info_missing_package_metadata(
+    tmp_path: os.PathLike[str], capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Test that missing METADATA warns to stderr instead of raising WheelError."""
+    whl = _build_wheel_without_member(TESTWHEEL_PATH, tmp_path, "/METADATA")
+    info(whl)
+    captured = capsys.readouterr()
+
+    assert "Warning: METADATA file not found" in captured.err
+    assert "Name: test" in captured.out
+    assert "Wheel-Version: 1.0" in captured.out
+
+
+def test_info_corrupted_wheel_metadata_still_raises(
+    tmp_path: os.PathLike[str],
+) -> None:
+    """Test that a hash mismatch on WHEEL is not swallowed as missing."""
+    from wheel.wheelfile import WheelError
+
+    dest_whl = os.path.join(tmp_path, os.path.basename(TESTWHEEL_PATH))
+    with (
+        zipfile.ZipFile(TESTWHEEL_PATH, "r") as zr,
+        zipfile.ZipFile(dest_whl, "w") as zw,
+    ):
+        for item in zr.infolist():
+            if item.filename.endswith("/WHEEL"):
+                zw.writestr(item, b"Wheel-Version: 9.9\n")
+            else:
+                zw.writestr(item, zr.read(item.filename))
+
+    with pytest.raises(WheelError, match="Hash mismatch"):
+        info(dest_whl)

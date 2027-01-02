@@ -36,7 +36,11 @@ def info(path: str, verbose: bool = False) -> None:
 
         # Read WHEEL metadata
         try:
-            with wf.open(f"{wf.dist_info_path}/WHEEL") as wheel_file:
+            wheel_info = wf.getinfo(f"{wf.dist_info_path}/WHEEL")
+        except KeyError:
+            print("Warning: WHEEL metadata file not found", file=sys.stderr)
+        else:
+            with wf.open(wheel_info) as wheel_file:
                 wheel_metadata = BytesParser(policy=email.policy.compat32).parse(
                     wheel_file
                 )
@@ -58,12 +62,14 @@ def info(path: str, verbose: bool = False) -> None:
                 generators = wheel_metadata.get_all("Generator", [])
                 for generator in generators:
                     print(f"Generator: {generator}")
-        except KeyError:
-            print("Warning: WHEEL metadata file not found", file=sys.stderr)
 
         # Read package METADATA
         try:
-            with wf.open(f"{wf.dist_info_path}/METADATA") as metadata_file:
+            metadata_info = wf.getinfo(f"{wf.dist_info_path}/METADATA")
+        except KeyError:
+            print("Warning: METADATA file not found", file=sys.stderr)
+        else:
+            with wf.open(metadata_info) as metadata_file:
                 pkg_metadata = BytesParser(policy=email.policy.compat32).parse(
                     metadata_file
                 )
@@ -106,8 +112,6 @@ def info(path: str, verbose: bool = False) -> None:
                     print("Requires-Dist:")
                     for req in sorted(requires_dist):  # Sort dependencies
                         print(f"  {req}")
-        except KeyError:
-            print("Warning: METADATA file not found", file=sys.stderr)
 
         # File information
         file_count = len(wf.filelist)
